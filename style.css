@@ -1,0 +1,23 @@
+:root{--bg:#f4f5fb;--card:#fff;--ink:#1d2033;--mute:#666b85;--main:#3b4cca;--ok:#157a43;--bad:#c02a2a;--line:#dfe1ef}
+@media(prefers-color-scheme:dark){:root{--bg:#121320;--card:#1d1f31;--ink:#eef0fb;--mute:#a7abc6;--main:#6675e8;--ok:#5ed694;--bad:#ff8b8b;--line:#343750}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+header{display:flex;align-items:center;gap:8px;background:#3b4cca;color:#fff;padding:calc(env(safe-area-inset-top) + 8px) 16px 8px}
+h1{font-size:20px;margin:0;flex:1}
+header button{background:none;color:#fff;font-size:32px;min-height:44px;width:36px;padding:0;margin:0}
+main{max-width:720px;margin:0 auto;padding:16px 16px calc(env(safe-area-inset-bottom) + 40px)}
+h2{font-size:19px;margin:22px 0 8px}
+p{margin:8px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:10px 0}
+button,.btn{font:inherit;min-height:48px;border:0;border-radius:12px;padding:10px 18px;margin:4px 4px 4px 0;background:var(--main);color:#fff;cursor:pointer;touch-action:manipulation}
+button.sec{background:transparent;color:var(--ink);border:2px solid var(--line)}
+button.row{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);margin:8px 0}
+small,.mute{color:var(--mute);font-size:15px}
+input,textarea{font:inherit;font-size:21px;width:100%;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);margin:6px 0}
+input.gap{width:11ch;line-height:1.3;font-size:19px;padding:6px;display:inline-block}
+input[type=checkbox]{width:auto;transform:scale(1.4);margin-right:10px}
+.big{font-size:38px;text-align:center;padding:28px 0;font-weight:700;overflow-wrap:anywhere}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.tok{display:inline-block;padding:4px 3px;border-radius:6px;cursor:pointer}
+.mark{background:var(--bad);color:var(--card)}
+.wrong{color:var(--bad);font-weight:700;text-decoration:underline}
