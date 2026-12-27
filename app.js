@@ -1,6 +1,7 @@
 'use strict';
 const KEY='diktat-state-v1', $=s=>document.querySelector(s), app=$('#app');
-const fresh=()=>({examDate:'2027-01-11',stars:0,days:[],box:{},custom:[],punct:true,rate:0.9,voice:'',v:2});
+const fresh=()=>({examDate:'2027-01-11',stars:0,days:[],box:{},custom:[],punct:true,rate:0.9,voice:'',v:2,errors:{},practised:{},badges:[],theme:'konfetti',games:0,perfect:0,plan:null});
+let finishHook=null;
 let S=fresh();
 try{const o=JSON.parse(localStorage.getItem(KEY))||{};if(o.days&&!o.v&&o.rate===0.8)delete o.rate;S=Object.assign(fresh(),o)}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('Speichern nicht möglich. Ist der private Modus aktiv?')}$('#stars').textContent='⭐ '+S.stars}
@@ -12,9 +13,9 @@ const sentences=t=>(t.match(/[^.!?]+(?:[.!?]+[“"]?|$)/g)||[]).map(s=>s.trim())
 const tokens=s=>s.match(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}]/gu)||[];
 const norm=t=>/^[„“”«»"]$/.test(t)?'"':/^[–—-]$/.test(t)?'-':t.normalize('NFC');
 const isWord=t=>/[\p{L}\p{N}]/u.test(t);
-function view(title,html,back){speechSynthesisStop();$('#title').textContent=title;app.innerHTML=html;$('#back').style.visibility=back?'visible':'hidden';$('#back').onclick=back||null;window.scrollTo(0,0)}
+function view(title,html,back){speechSynthesisStop();stopRec();$('#title').textContent=title;app.innerHTML=html;$('#back').style.visibility=back?'visible':'hidden';$('#back').onclick=back||null;window.scrollTo(0,0)}
 function on(sel,fn){app.querySelectorAll(sel).forEach(el=>el.onclick=()=>fn(el))}
-function reward(n){S.stars+=n;if(!S.days.includes(today()))S.days.push(today());save()}
+function reward(n){S.stars+=n;if(!S.days.includes(today()))S.days.push(today());save();checkBadges()}
 
 /* Vorlesen */
 function speechSynthesisStop(){if(window.speechSynthesis)speechSynthesis.cancel()}
@@ -36,6 +37,7 @@ function speak(text){
 }
 /* Diktieren, auf Wunsch mit Satzzeichen */
 function dictate(s){
+ if(playRec(s))return;
  if(!S.punct)return speak(s);
  const names={',':'Komma','.':'Punkt',':':'Doppelpunkt','?':'Fragezeichen','!':'Ausrufezeichen','„':'Anführungszeichen unten','“':'Anführungszeichen oben'};
  speak(s.replace(/[,.:?!„“]/g,c=>', '+names[c]+', '));
@@ -62,32 +64,40 @@ const join=(toks,cls)=>{let out='',open=false,prev='';toks.forEach((t,i)=>{const
 
 /* Start */
 function home(){
+ finishHook=null;
  const left=Math.round((new Date(S.examDate+'T00:00')-new Date(today()+'T00:00'))/864e5),n=Object.keys(S.box).length;
  view('Diktat-Trainer',`
  <div class="card"><b>${left>1?'Noch '+left+' Tage bis zum Diktat':left===1?'Morgen ist das Diktat!':left===0?'Heute ist das Diktat. Viel Erfolg!':'Neuen Termin eintragen'}</b>
  <p class="mute">Übungstage: ${S.days.length} ${S.days.includes(today())?'· heute schon geübt ✔':''}</p></div>
+ <button class="row hero" id="plan">▶️ <b>Heute üben</b><br><small>Dein Plan für etwa 10 Minuten</small></button>
  <button class="row" id="box">📦 <b>Fehlerkasten</b><br><small>${n?n+' Wörter warten':'Noch leer'}</small></button>
+ <button class="row" id="games">🎯 <b>Regel-Spiele</b></button>
+ <button class="row" id="ana">🔍 <b>Fehleranalyse</b></button>
+ <button class="row" id="rew">${pet()[1]} <b>Belohnungen</b><br><small>🔥 ${streak()} ${streak()===1?"Tag":"Tage"} in Folge</small></button>
  <h2>Diktate</h2>${texts().map(t=>`<button class="row" data-t="${esc(t.id)}"><b>${esc(t.title)}</b><br><small>${esc(t.topic)}</small></button>`).join('')}
  <p><button class="sec" id="add">+ Eigener Text</button><button class="sec" id="set">Einstellungen</button></p>`);
- on('[data-t]',el=>detail(el.dataset.t));$('#box').onclick=box;$('#add').onclick=addText;$('#set').onclick=settings;
+ on('[data-t]',el=>detail(el.dataset.t));$('#plan').onclick=planView;$('#games').onclick=games;$('#ana').onclick=analysis;$('#rew').onclick=rewards;$('#box').onclick=box;$('#add').onclick=addText;$('#set').onclick=settings;
 }
 function detail(id){
  const t=texts().find(x=>x.id===id),words=Object.keys(t.words);
+ finishHook=null;loadRecs(t);
  view(t.title,`<p class="mute">Am besten in dieser Reihenfolge, 10–15 Minuten am Tag.</p>
  <button class="row" data-m="read">1 · 👀 <b>Lesen und verstehen</b></button>
  ${words.length?'<button class="row" data-m="blitz">2 · ⚡ <b>Blitzwörter</b></button><button class="row" data-m="cloze">3 · ✏️ <b>Lückentext</b></button>':''}
  <button class="row" data-m="type">4 · 🎧 <b>Diktat tippen</b></button>
  <button class="row" data-m="paper">5 · 📝 <b>Diktat auf Papier</b></button>
+ <button class="row" data-m="rec">🎙️ <b>Selbst einsprechen</b></button>
  ${S.custom.includes(t)?'<p><button class="sec" id="del">Text löschen</button></p>':''}`,home);
  const back=()=>detail(id);
- on('[data-m]',el=>({read:()=>read(t,back),blitz:()=>blitz(t.title,words.map(w=>({w,tip:t.words[w],textId:t.id,sentence:sentences(t.text).find(s=>tokens(s).includes(w))||''})),back),
+ on('[data-m]',el=>({read:()=>read(t,back),blitz:()=>blitz(t.title,blitzList(t),back),rec:()=>recordView(t,back),
   cloze:()=>cloze(t,back),type:()=>typing(t,back),paper:()=>paper(t,back)}[el.dataset.m]()));
  if($('#del'))$('#del').onclick=()=>{if(confirm('Diesen Text löschen?')){S.custom=S.custom.filter(x=>x!==t);for(const w in S.box)if(S.box[w].textId===id)delete S.box[w];save();home()}};
 }
+const blitzList=t=>Object.keys(t.words).map(w=>({w,tip:t.words[w],textId:t.id,sentence:sentences(t.text).find(s=>tokens(s).includes(w))||''}));
 function read(t,back){
  view('Lesen',`<div class="card">${esc(t.text)}</div><button id="say">🔊 Vorlesen</button>
  ${Object.keys(t.words).length?'<h2>Schwierige Wörter</h2>'+Object.entries(t.words).map(([w,tip])=>`<div class="card"><b>${esc(w)}</b><br><small>${esc(tip)}</small></div>`).join(''):''}`,back);
- $('#say').onclick=()=>speak(t.text);
+ $('#say').onclick=()=>{const l=sentences(t.text);if(!l.every(x=>recs[x]))return speak(t.text);let i=0;const n=()=>{if(i<l.length&&$('#say')){playRec(l[i++]);player.onended=n}else player.onended=null};n()};
 }
 
 /* Blitzwörter und Fehlerkasten */
@@ -102,13 +112,13 @@ function blitz(title,list,back){
   <button class="sec" id="say">🔊 Wort hören</button><form><input id="in" ${NOFIX} enterkeyhint="done"><button>Prüfen</button></form>`,back);
   $('#say').onclick=()=>speak(x.w);$('#in').focus();
   app.querySelector('form').onsubmit=e=>{e.preventDefault();const v=$('#in').value.trim().normalize('NFC');if(!v)return;
-   const ok=v===x.w;if(ok){right++;credit(x.w)}else addError(x.w,x.textId,x.sentence,x.tip);save();
+   const ok=v===x.w;if(ok){right++;credit(x.w)}else{addError(x.w,x.textId,x.sentence,x.tip);note(x.w,v)}save();
    view(title,`<div class="card big ${ok?'ok':'bad'}">${ok?'Richtig! ✔':esc(x.w)}</div>
    ${ok?'':`<p>Du hast geschrieben: <b>${esc(v)}</b></p><p>${esc(x.tip||'')}</p>`}<button id="next">Weiter</button>`,back);
    $('#next').onclick=()=>{++i<list.length?show():done(right,list.length,back)};$('#next').focus()}};
  show();
 }
-function done(right,total,back){reward(1+(right===total?1:0));
+function done(right,total,back){if(right===total)S.perfect++;reward(1+(right===total?1:0));if(finishHook){finishHook();finishHook=null}celebrate();
  view('Geschafft',`<div class="card big">⭐ ${right} von ${total}</div><p>${right===total?'Alles richtig. Extra-Stern!':'Die Fehlerwörter liegen jetzt im Fehlerkasten.'}</p><button id="ok">Weiter</button>`,back);$('#ok').onclick=back}
 function box(){
  const list=Object.entries(S.box).map(([w,e])=>({w,...e}));
@@ -124,10 +134,11 @@ function cloze(t,back){
   return out.replace(/§ ?(\d+) ?§/g,(m,k)=>`<input class="gap" data-g="${k}" aria-label="Lücke ${+k+1}" ${NOFIX}>`)}).join(' ');
  view('Lückentext',`<p class="mute">Höre den Text und fülle die Lücken.</p><button class="sec" id="say">🔊 Vorlesen</button><div class="card" style="line-height:2.6">${body}</div><button id="check">Prüfen</button><div id="res"></div>`,back);
  $('#say').onclick=()=>speak(t.text);
- $('#check').onclick=()=>{let right=0;const wrong=[];app.querySelectorAll('.gap').forEach(el=>{const x=solutions[el.dataset.g],ok=el.value.trim().normalize('NFC')===x.w;el.style.borderColor=ok?'var(--ok)':'var(--bad)';el.disabled=true;
-   if(ok){right++;credit(x.w)}else{wrong.push(x.w);addError(x.w,t.id,x.s,t.words[x.w])}});
+ $('#check').onclick=()=>{player.pause();let right=0;const wrong=[];app.querySelectorAll('.gap').forEach(el=>{const x=solutions[el.dataset.g],ok=el.value.trim().normalize('NFC')===x.w;el.style.borderColor=ok?'var(--ok)':'var(--bad)';el.disabled=true;
+   if(ok){right++;credit(x.w)}else{wrong.push(x.w);addError(x.w,t.id,x.s,t.words[x.w]);if(el.value.trim())note(x.w,el.value.trim())}});
+  practise(t);if(finishHook){finishHook();finishHook=null}
   reward(1);$('#check').remove();
-  $('#res').innerHTML=`<p><b>${right} von ${solutions.length} richtig.</b></p>`+wrong.map(w=>`<div class="card"><b class="bad">${esc(w)}</b><br><small>${esc(t.words[w])}</small></div>`).join('')};
+  $('#res').innerHTML=`<p><b>${right} von ${solutions.length} richtig.</b></p>`+wrong.map(w=>`<div class="card"><b class="bad">${esc(w)}</b><br><small>${esc(t.words[w])}</small></div>`).join('')+'<button id="on">Weiter</button>';$('#on').onclick=back};
 }
 function typing(t,back){
  const list=sentences(t.text);let i=0,clean=0;
@@ -137,9 +148,9 @@ function typing(t,back){
   $('#say').onclick=()=>dictate(list[i]);$('#plain').onclick=()=>speak(list[i]);
   $('#check').onclick=()=>{const v=$('#in').value.trim();if(!v)return;const r=compare(list[i],v);
    r.a.forEach((w,k)=>{if(!isWord(w))return;if(!r.hit[k])addError(w,t.id,list[i],t.words[w]);else if(r.ok)credit(w)});
-   if(r.ok)clean++;save();
+   if(r.ok)clean++;else analyse(r);save();
    view('Diktat tippen',`${r.ok?'<div class="card big ok">Fehlerfrei! ✔</div>':`<h2>So ist es richtig</h2><div class="card">${join(r.a,r.hit.map(h=>!h))}</div><h2>Das hast du geschrieben</h2><div class="card">${join(r.b,r.used.map(u=>!u))}</div>`}<button id="next">Weiter</button>`,back);
-   $('#next').onclick=()=>{++i<list.length?step():done(clean,list.length,back)}}};
+   $('#next').onclick=()=>{++i<list.length?step():(practise(t),done(clean,list.length,back))}}};
  step();
 }
 function paper(t,back){
@@ -153,9 +164,10 @@ function paper(t,back){
   $('#ok').onclick=()=>{const all=app.querySelectorAll('.tok'),bad=app.querySelectorAll('.mark'),miss=new Set([...bad].map(e=>e.textContent));
    all.forEach(el=>{const w=el.textContent;if(!miss.has(w)&&Object.hasOwn(t.words,w))credit(w)});
    bad.forEach(el=>addError(el.textContent,t.id,list[el.dataset.s],t.words[el.textContent]));
-   done(all.length-bad.length,all.length,back)}};
+   practise(t);done(all.length-bad.length,all.length,back)}};
  step();
 }
+function practise(t){S.practised[t.id]=(Number(S.practised[t.id])||0)+1}
 function addText(){
  view('Eigener Text',`<p class="mute">Zum Beispiel Lernwörter oder Übungstext aus der Schule. Er bleibt nur auf diesem Gerät.</p>
  <input id="name" placeholder="Titel"><textarea id="text" rows="7" placeholder="Text mit ganzen Sätzen" ${NOFIX}></textarea><button id="next">Weiter</button>`,home);
@@ -180,9 +192,6 @@ function settings(){
  $('#voice').onchange=e=>{S.voice=e.target.value;save();dictate('So klingt diese Stimme.')};
  $('#test').onclick=()=>dictate('Heute üben wir, und das macht Spaß.');
  $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='diktat-spielstand.json';a.click()};
- $('#imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d||typeof d.box!=='object'||!Array.isArray(d.custom)||!Array.isArray(d.days))throw 0;S=Object.assign(fresh(),d,{stars:Number(d.stars)||0});save();alert('Spielstand geladen.');home()}catch(x){alert('Diese Datei ist keine gültige Sicherung.')}};
+ $('#imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d||typeof d.box!=='object'||!Array.isArray(d.custom)||!Array.isArray(d.days))throw 0;S=Object.assign(fresh(),d,{stars:Number(d.stars)||0,badges:Array.isArray(d.badges)?d.badges:[],plan:null});save();alert('Spielstand geladen.');home()}catch(x){alert('Diese Datei ist keine gültige Sicherung.')}};
  $('#reset').onclick=()=>{if(confirm('Wirklich alles löschen?')){S=fresh();save();home()}};
 }
-save();home();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();

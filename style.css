@@ -21,3 +21,9 @@ input[type=checkbox]{width:auto;transform:scale(1.4);margin-right:10px}
 .tok{display:inline-block;padding:4px 3px;border-radius:6px;cursor:pointer}
 .mark{background:var(--bad);color:var(--card)}
 .wrong{color:var(--bad);font-weight:700;text-decoration:underline}
+.meter{height:10px;background:var(--line);border-radius:6px;margin:8px 0;overflow:hidden}.meter i{display:block;height:100%;background:var(--main)}
+.choices button{min-width:110px;font-size:22px}.choices button:disabled{color:#fff}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 20px);background:#3b4cca;color:#fff;padding:14px;border-radius:14px;text-align:center;z-index:5}
+.fly{position:fixed;top:-50px;font-size:34px;pointer-events:none;animation:fly 2.3s ease-in forwards;z-index:4}
+@keyframes fly{to{transform:translateY(108vh) rotate(360deg)}}
+button.row.hero{background:#3b4cca;color:#fff}button.row.hero small{color:#fff}
