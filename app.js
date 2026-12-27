@@ -1,8 +1,8 @@
 'use strict';
 const KEY='diktat-state-v1', $=s=>document.querySelector(s), app=$('#app');
-const fresh=()=>({examDate:'2027-01-11',stars:0,days:[],box:{},custom:[],punct:true,rate:0.8});
+const fresh=()=>({examDate:'2027-01-11',stars:0,days:[],box:{},custom:[],punct:true,rate:0.9,voice:'',v:2});
 let S=fresh();
-try{S=Object.assign(fresh(),JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+try{const o=JSON.parse(localStorage.getItem(KEY))||{};if(o.days&&!o.v&&o.rate===0.8)delete o.rate;S=Object.assign(fresh(),o)}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('Speichern nicht möglich. Ist der private Modus aktiv?')}$('#stars').textContent='⭐ '+S.stars}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -19,19 +19,26 @@ function reward(n){S.stars+=n;if(!S.days.includes(today()))S.days.push(today());
 /* Vorlesen */
 function speechSynthesisStop(){if(window.speechSynthesis)speechSynthesis.cancel()}
 if(window.speechSynthesis)speechSynthesis.getVoices();
+/* Natürlich klingende Stimmen zuerst, Spaß- und Roboterstimmen zuletzt */
+function voiceScore(v){const n=v.name+' '+v.voiceURI;let p=0;
+ if(/premium|natural|neural/i.test(n))p+=40;if(/enhanced|erweitert|verbessert/i.test(n))p+=30;
+ if(/google|siri/i.test(n))p+=20;if(/anna|petra|markus|viktor|helena|katja|conrad/i.test(n))p+=10;
+ if(/eloquence|eddy|flo\b|grandma|grandpa|oma|opa|reed|rocko|sandy|shelley/i.test(n))p-=50;
+ if(/de[-_]DE/i.test(v.lang))p+=5;return p}
+function germanVoices(){return window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^de/i.test(v.lang)).sort((a,b)=>voiceScore(b)-voiceScore(a)):[]}
 function speak(text){
  if(!window.speechSynthesis){alert('Dieses Gerät kann nicht vorlesen. Lies den Satz bitte selbst vor.');return}
  speechSynthesis.cancel();
  const u=new SpeechSynthesisUtterance(text);u.lang='de-DE';u.rate=S.rate;
- const v=speechSynthesis.getVoices().filter(v=>/^de/i.test(v.lang));
- if(v.length)u.voice=v.find(x=>/de[-_]DE/i.test(x.lang))||v[0];
+ const v=germanVoices(),pick=v.find(x=>x.voiceURI===S.voice)||v[0];
+ if(pick)u.voice=pick;
  speechSynthesis.speak(u);
 }
 /* Diktieren, auf Wunsch mit Satzzeichen */
 function dictate(s){
  if(!S.punct)return speak(s);
  const names={',':'Komma','.':'Punkt',':':'Doppelpunkt','?':'Fragezeichen','!':'Ausrufezeichen','„':'Anführungszeichen unten','“':'Anführungszeichen oben'};
- speak(s.replace(/[,.:?!„“]/g,c=>' … '+names[c]+' … '));
+ speak(s.replace(/[,.:?!„“]/g,c=>', '+names[c]+', '));
 }
 
 /* Fehlerkasten */
@@ -161,12 +168,16 @@ function addText(){
 function settings(){
  view('Einstellungen',`<div class="card"><label>Termin des Diktats<input type="date" id="date" value="${esc(S.examDate)}"></label>
  <label><input type="checkbox" id="punct" ${S.punct?'checked':''}>Satzzeichen mitdiktieren</label><br>
+ <label>Stimme<select id="voice"></select></label><br>
  <label>Sprechtempo<input type="range" id="rate" min="0.5" max="1.1" step="0.1" value="${S.rate}"></label><button class="sec" id="test">🔊 Probe</button></div>
  <h2>App installieren</h2><div class="card"><p><b>iPad / iPhone:</b> in Safari öffnen, Teilen-Symbol, „Zum Home-Bildschirm“.</p><p><b>Android:</b> in Chrome öffnen, Menü ⋮, „App installieren“.</p><p class="mute">Erst installieren, dann üben: Die installierte App kann einen eigenen Spielstand haben.</p></div>
  <h2>Ohne Schummelhilfe</h2><div class="card">In den Tastatur-Einstellungen des Geräts „Auto-Korrektur“ und Wortvorschläge ausschalten.</div>
  <h2>Spielstand sichern</h2><button class="sec" id="exp">Sicherung speichern</button><label class="btn">Sicherung laden<input type="file" id="imp" accept=".json,application/json" hidden></label><br><button class="sec" id="reset">Alles zurücksetzen</button>`,home);
  $('#date').onchange=e=>{if(e.target.value){S.examDate=e.target.value;save()}};
  $('#punct').onchange=e=>{S.punct=e.target.checked;save()};$('#rate').onchange=e=>{S.rate=+e.target.value;save()};
+ const fill=()=>{const el=$('#voice');if(!el)return;const v=germanVoices();el.innerHTML='<option value="">Automatisch</option>'+v.map(x=>`<option value="${esc(x.voiceURI)}">${esc(x.name)} (${esc(x.lang)})</option>`).join('');el.value=S.voice;if(el.selectedIndex<0)el.value=''};
+ fill();if(window.speechSynthesis)speechSynthesis.onvoiceschanged=fill;
+ $('#voice').onchange=e=>{S.voice=e.target.value;save();dictate('So klingt diese Stimme.')};
  $('#test').onclick=()=>dictate('Heute üben wir, und das macht Spaß.');
  $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='diktat-spielstand.json';a.click()};
  $('#imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d||typeof d.box!=='object'||!Array.isArray(d.custom)||!Array.isArray(d.days))throw 0;S=Object.assign(fresh(),d,{stars:Number(d.stars)||0});save();alert('Spielstand geladen.');home()}catch(x){alert('Diese Datei ist keine gültige Sicherung.')}};
