@@ -35,3 +35,5 @@ body[data-theme=fussball] .world{background:linear-gradient(var(--card) 55%,rgba
 label.card select{margin-top:8px}
 .btn{display:inline-block}
 .kicker{width:1.25em;height:1.25em;vertical-align:-.25em}
+.pal{display:flex;align-items:center;gap:14px;margin:8px 0}
+.goal{border:2px solid var(--main)}

@@ -10,7 +10,7 @@ const THEMES={
  pferd:{name:'Pferdehof',icon:'🐴',fly:['🐴','🥕','🌾','🎀'],round:'Dein Pferd ist gefüttert und gepflegt.',one:'Hufeisen',many:'Hufeisen',mark:SHOE,world:'Dein Pferdehof',base:'🐴',parts:['🌾','🪣','🐴','🌳','🏇','🐴','🏡','🐴']},
  fussball:{name:'Fußball',icon:'⚽',fly:['⚽','⚽','🥅','🏆'],round:'Training geschafft.',one:'Tor',many:'Tore',mark:'⚽',world:'Dein Stadion',base:'⚽',parts:['🥅','🚩','🪑','💡','📣','🚌','🏟️','🏆']},
  konfetti:{name:'Konfetti',icon:'🎉',fly:['🎉','⭐','✨','🎈'],round:'Runde geschafft.',one:'Treffer',many:'Treffer',mark:'✨',world:'Deine Sammlung',base:'🎈',parts:['⭐','🎁','🎨','🧩','🚀','🌈','🔭','👑']}};
-const fresh=o=>Object.assign({id:'p'+Date.now()+Math.floor(Math.random()*1e4),name:'',avatar:AVATARS[0],klasse:5,theme:'konfetti',examDate:'',commas:'auto',days:[],stars:0,box:{},custom:[],errors:{},practised:{},badges:[],fixed:0,learned:0,weeks:[],games:0,perfect:0,plan:null},o);
+const fresh=o=>Object.assign({id:'p'+Date.now()+Math.floor(Math.random()*1e4),name:'',avatar:AVATARS[0],klasse:5,theme:'konfetti',examDate:'',commas:'auto',days:[],stars:0,box:{},custom:[],errors:{},practised:{},badges:[],fixed:0,learned:0,weeks:[],games:0,perfect:0,plan:null,sound:true,goal:null},o);
 const num=x=>Math.max(0,Number(x)||0);
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
 const arr=x=>Array.isArray(x)?x:[];
@@ -32,6 +32,8 @@ function clean(p){
  q.errors=obj(q.errors);q.practised=obj(q.practised);
  q.box=Object.fromEntries(Object.entries(obj(q.box)).map(([w,e])=>{e=obj(e);const level=Math.min(2,num('level'in e?e.level:arr(e.days).length));
   return[w,{textId:String(e.textId||''),sentence:String(e.sentence||''),tip:String(e.tip||''),level,due:e.due||today()}]}));
+ q.sound=q.sound!==false;
+ const g=obj(q.goal);q.goal=g.text&&num(g.need)?{text:String(g.text).slice(0,80),need:num(g.need),from:num(g.from)}:null;
  q.plan=null;return q;
 }
 function load(){
@@ -107,12 +109,48 @@ function addError(word,textId,sentence,tip){S.box[word]={textId,sentence,tip:tip
 function credit(word){const e=S.box[word];if(!e||e.due>today())return;e.level++;if(e.level>=3){delete S.box[word];S.learned++}else e.due=addDays(today(),gaps()[e.level])}
 const dueWords=()=>Object.entries(S.box).filter(([,e])=>e.due<=today()).map(([w,e])=>({w,...e}));
 
+/* ---------- Töne: im Gerät erzeugt, nur bei Erfolg ---------- */
+let audio=null;
+function tone(freq,start,len,type='sine',vol=.18){
+ const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+start;
+ o.type=type;o.frequency.setValueAtTime(freq,t);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+len);
+ o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+len+.02);
+}
+function jingle(theme){
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC||!S||!S.sound)return;
+ try{audio=audio||new AC();audio.resume();
+  if(theme==='pferd'){for(let i=0;i<4;i++){tone(190,i*.22,.07,'triangle',.4);tone(150,i*.22+.08,.07,'triangle',.3)}[659,784,1047].forEach((f,i)=>tone(f,.9+i*.12,.3))}
+  else if(theme==='fussball'){tone(2300,0,.18,'square',.06);tone(2300,.26,.6,'square',.06);[523,659,784].forEach((f,i)=>tone(f,.95+i*.1,.35,'triangle'))}
+  else [523,659,784,1047].forEach((f,i)=>tone(f,i*.12,.3));
+ }catch(e){}
+}
+
+/* ---------- Begleiter wächst mit den Sternen ---------- */
+const LEVELS=[0,10,30,60,100];
+const PALS={pferd:[['🐴','Fohlen'],['🐴','Pony'],['🐎','Reitpferd'],['🏇','Turnierpferd'],['🦄','Traumpferd']],
+ fussball:[['kicker','Bambini'],['kicker','Nachwuchsspieler'],['kicker','Stammspieler'],['kicker','Kapitän'],['🏆','Weltmeister']],
+ konfetti:[['🥚','Ei'],['🐣','Küken'],['🐥','Flauschi'],['🦉','Schlaue Eule'],['🐉','Wörterdrache']]};
+const level=stars=>LEVELS.filter(n=>stars>=n).length-1;
+function palCard(){
+ const l=level(S.stars),[pic,name]=PALS[S.theme][l],next=LEVELS[l+1];
+ return `<div class="pal"><span style="font-size:${40+l*10}px">${ava(pic)}</span><div><b>${name}</b><br><small>${next?'Noch '+(next-S.stars)+' Sterne bis: '+PALS[S.theme][l+1][1]:'Ganz ausgewachsen!'}</small></div></div>`;
+}
+/* Familienbelohnung: von den Eltern festgelegt */
+const goalLeft=(p=S)=>p.goal?Math.max(0,p.goal.need-(p.stars-p.goal.from)):null;
+function goalCard(){
+ if(!S.goal)return '';const left=goalLeft();
+ return `<div class="card goal"><b>🎁 ${esc(S.goal.text)}</b><p>${left?'Noch '+left+(left===1?' Stern':' Sterne'):'Geschafft! Zeig das deinen Eltern.'}</p><div class="meter"><i style="width:${(S.goal.need-left)/S.goal.need*100}%"></i></div></div>`;
+}
+
 /* ---------- Belohnung, Wochenziel, Rundenende ---------- */
 const GOAL=4;
 const monday=(s=today())=>addDays(s,-((new Date(s+'T12:00').getDay()+6)%7));
 const weekDays=(p=S)=>p.days.filter(d=>d>=monday()&&d<=addDays(monday(),6)).length;
 function reward(n){
- S.stars+=n;if(!S.days.includes(today()))S.days.push(today());
+ const before=level(S.stars),open=goalLeft();
+ S.stars+=n;
+ if(level(S.stars)>before)toast('Gewachsen: '+PALS[S.theme][level(S.stars)][1]+'!');
+ if(open&&!goalLeft())toast('Belohnung erreicht: '+S.goal.text);if(!S.days.includes(today()))S.days.push(today());
  if(weekDays()>=GOAL&&!S.weeks.includes(monday())){S.weeks.push(monday());toast('Wochenziel erreicht! '+THEMES[S.theme].world+' wächst.')}
  save();checkBadges();
 }
@@ -122,7 +160,7 @@ function celebrate(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)r
 function finish({right,total,wrong=[],back,ok,fixed}){
  const finishNow=n=>{
   if(!wrong.length&&!fixed&&right===total)S.perfect++;
-  reward(1);if(ok)ok();celebrate();const th=THEMES[S.theme];
+  reward(1);if(ok)ok();celebrate();jingle(S.theme);const th=THEMES[S.theme];
   view('Geschafft',`<div class="card big">⭐ ${right} von ${total}</div><p>${esc(th.round)}</p>
   ${n?`<p>${th.mark} <b>${n} ${n>1?th.many:th.one}</b> für das Berichtigen.</p>`:''}<button id="ok">Weiter</button>`,back);$('#ok').onclick=back};
  if(!wrong.length)return finishNow(fixed||0);
@@ -266,27 +304,29 @@ function profiles(){
  S=null;document.body.dataset.theme='';
  if(!R.profiles.length)return editProfile(null,profiles);
  view('Wer lernt?',`${R.profiles.map(p=>`<button class="row who" data-p="${esc(p.id)}"><span>${ava(p.avatar)}</span> <b>${esc(p.name)}</b><br><small>Klasse ${p.klasse} · ${THEMES[p.theme].name}</small></button>`).join('')}
- <p><button class="sec" id="parents">🔒 Elternbereich</button></p><p class="mute">Version 2.2</p>`);
+ <p><button class="sec" id="parents">🔒 Elternbereich</button></p><p class="mute">Version 2.3</p>`);
  on('[data-p]',el=>{S=R.profiles.find(p=>p.id===el.dataset.p);document.body.dataset.theme=S.theme;home();checkBadges()});
  $('#parents').onclick=()=>gate(parents);
 }
 function editProfile(p,back){
- const d=p||fresh({theme:'pferd'});let theme=d.theme,avatar=d.avatar;
+ const d=p||fresh({theme:'pferd'});let theme=d.theme,avatar=d.avatar,sound=d.sound;
  const draw=(name,klasse)=>{view(p?'Profil ändern':'Neues Profil',`<div class="card"><label>Spitzname<input id="name" maxlength="20" value="${esc(name)}"></label>
   <label>Klasse<select id="klasse">${[5,6].map(k=>`<option ${k===klasse?'selected':''}>${k}</option>`).join('')}</select></label>
   <p class="mute">Die mitgelieferten Texte sind für Klasse 5.</p></div>
   <h2>Dein Bild</h2><div class="choices">${AVATARS.map(a=>`<button class="${a===avatar?'':'sec'}" data-a="${a}" style="font-size:30px">${ava(a)}</button>`).join('')}</div>
   <h2>Motto</h2><div class="choices">${Object.entries(THEMES).map(([k,t])=>`<button class="${k===theme?'':'sec'}" data-th="${k}">${t.icon} ${t.name}</button>`).join('')}</div>
+  <label class="card" style="display:block"><input type="checkbox" id="sound" ${sound?'checked':''}>Töne bei Erfolg</label>
   <p><button id="ok">Speichern</button></p>`,R.profiles.length?back:null);
-  const again=()=>draw($('#name').value,+$('#klasse').value);
+  const again=()=>{sound=$('#sound').checked;draw($('#name').value,+$('#klasse').value)};
   on('[data-a]',el=>{avatar=el.dataset.a;again()});on('[data-th]',el=>{theme=el.dataset.th;again()});
   $('#ok').onclick=()=>{const n=$('#name').value.trim();if(!n)return alert('Bitte einen Spitznamen eintragen.');
-   Object.assign(d,{name:n,klasse:+$('#klasse').value,avatar,theme});if(!p)R.profiles.push(d);if(S===d)document.body.dataset.theme=theme;save();back()}};
+   Object.assign(d,{name:n,klasse:+$('#klasse').value,avatar,theme,sound:$('#sound').checked});if(!p)R.profiles.push(d);if(S===d)document.body.dataset.theme=theme;save();back()}};
  draw(d.name,d.klasse);
 }
 function worldCard(){
  const th=THEMES[S.theme],n=weekDays(),grown=S.weeks.length;
  return `<div class="card world"><b>${th.world}</b><div class="scene">${th.base}${th.parts.slice(0,grown).join('')}</div>
+ ${palCard()}
  <p>${th.mark} ${S.fixed} ${S.fixed===1?th.one:th.many}</p>
  <p>Diese Woche: <span aria-label="${n} von ${GOAL} Übungstagen">${'●'.repeat(Math.min(n,GOAL))}${'○'.repeat(Math.max(0,GOAL-n))}</span> ${n>=GOAL?'Wochenziel erreicht!':n+' von '+GOAL+' Tagen'}</p></div>`;
 }
@@ -295,13 +335,14 @@ function home(){
  const head=left===null?'Noch kein Diktat-Termin eingetragen':left>1?'Noch '+left+' Tage bis zum Diktat':left===1?'Morgen ist das Diktat!':left===0?'Heute ist das Diktat. Viel Erfolg!':'Trag den nächsten Termin ein';
  view('Hallo '+S.name,`<div class="card"><b>${head}</b></div>
  <button class="row hero" id="plan">▶️ <b>Heute üben</b><br><small>Dein Plan für etwa 10 Minuten</small></button>
+ ${goalCard()}
  ${worldCard()}
  <button class="row" id="box">📦 <b>Fehlerkasten</b><br><small>${due?due+' Wörter heute dran':'Heute nichts dran'}</small></button>
  <button class="row" id="games">🎯 <b>Regel-Spiele</b></button>
  <button class="row" id="ana">🔍 <b>Fehleranalyse</b></button>
  <button class="row" id="rew">🏅 <b>Abzeichen</b></button>
  <h2>Diktate</h2>${texts().map(t=>`<button class="row" data-t="${esc(t.id)}"><b>${esc(t.title)}</b><br><small>${esc(t.topic)}</small></button>`).join('')}
- <p><button class="sec" id="me">Mein Motto ändern</button><button class="sec" id="switch">Profil wechseln</button></p>`);
+ <p><button class="sec" id="me">Mein Profil ändern</button><button class="sec" id="switch">Profil wechseln</button></p>`);
  on('[data-t]',el=>detail(el.dataset.t));$('#plan').onclick=planView;$('#box').onclick=boxView;$('#games').onclick=games;$('#ana').onclick=analysis;$('#rew').onclick=rewards;
  $('#me').onclick=()=>editProfile(S,home);$('#switch').onclick=profiles;
 }
@@ -320,7 +361,8 @@ function parents(){
   return `<div class="card"><b>${ava(p.avatar)} ${esc(p.name)}</b><p class="mute">Diese Woche ${weekDays(p)} von ${GOAL} Tagen · ${Object.keys(p.box).length} Wörter im Fehlerkasten · ${p.learned} gelernt${top&&CATS[top[0]]?' · häufigste Fehler: '+CATS[top[0]][0]:''}</p>
   <label>Termin des Diktats<input type="date" data-date="${i}" value="${esc(p.examDate)}"></label>
   <label>Kommas beim Diktieren<select data-commas="${i}">${[['auto','automatisch (letzte 7 Tage ohne)'],['on','immer ansagen'],['off','nie ansagen']].map(([v,l])=>`<option value="${v}" ${p.commas===v?'selected':''}>${l}</option>`).join('')}</select></label>
-  <button class="sec" data-text="${i}">Texte</button><button class="sec" data-edit="${i}">Profil ändern</button><button class="sec" data-del="${i}">Löschen</button></div>`}).join('')}
+  ${p.goal?`<p>🎁 ${esc(p.goal.text)}: ${goalLeft(p)?'noch '+goalLeft(p)+' Sterne':'<b>erreicht!</b>'}</p>`:''}
+  <button class="sec" data-goal="${i}">${p.goal?'Belohnung ändern':'🎁 Belohnung festlegen'}</button><button class="sec" data-text="${i}">Texte</button><button class="sec" data-edit="${i}">Profil ändern</button><button class="sec" data-del="${i}">Löschen</button></div>`}).join('')}
  <button id="new">+ Kind hinzufügen</button>
  <h2>Vorlesen</h2><div class="card"><label>Stimme<select id="voice"></select></label><label>Sprechtempo<input type="range" id="rate" min="0.5" max="1.1" step="0.1" value="${R.rate}"></label><button class="sec" id="test">🔊 Probe</button><p class="mute">Selbst eingesprochene Sätze klingen am besten. Sie werden so abgespielt, wie ihr sie aufgenommen habt.</p></div>
  <h2>PIN</h2><div class="card"><p class="mute">${R.pin?'Eine PIN ist gesetzt.':'Keine PIN gesetzt.'} Sie hält nur Neugierige ab und ist kein echter Datenschutz.</p><button class="sec" id="pinset">PIN ${R.pin?'ändern oder entfernen':'festlegen'}</button></div>
@@ -329,6 +371,7 @@ function parents(){
  const P=el=>R.profiles[el];
  app.querySelectorAll('[data-date]').forEach(e=>e.onchange=()=>{const p=P(e.dataset.date);p.examDate=e.value;p.plan=null;save()});
  app.querySelectorAll('[data-commas]').forEach(e=>e.onchange=()=>{P(e.dataset.commas).commas=e.value;save()});
+ on('[data-goal]',el=>goalView(P(el.dataset.goal)));
  on('[data-edit]',el=>editProfile(P(el.dataset.edit),parents));
  on('[data-text]',el=>ownTexts(P(el.dataset.text)));
  on('[data-del]',el=>{const p=P(el.dataset.del);if(confirm('Profil „'+p.name+'“ mit allem Lernstand löschen?')){R.profiles.splice(el.dataset.del,1);save();R.profiles.length?parents():profiles()}});
@@ -345,6 +388,13 @@ function parents(){
    else if(d&&d.box&&Array.isArray(d.days))R.profiles.push(clean(Object.assign({},d,{id:'p'+Date.now(),name:'Aus Sicherung'})));
    else throw 0;
    save();alert('Sicherung geladen.');parents()}catch(x){alert('Diese Datei ist keine gültige Sicherung.')}};
+}
+function goalView(p){
+ view('Belohnung für '+p.name,`<p class="mute">Zum Beispiel „Zusammen Eis essen“. Pro Runde gibt es einen Stern, 15 bis 20 Sterne sind etwa zwei Wochen Üben. Mit einer PIN kann nur ihr das ändern.</p>
+ <div class="card"><label>Belohnung<input id="gt" maxlength="80" value="${p.goal?esc(p.goal.text):''}"></label><label>Sterne ab heute<input id="gn" type="number" inputmode="numeric" min="1" max="500" value="${p.goal?goalLeft(p)||20:20}"></label></div>
+ <button id="ok">Speichern</button>${p.goal?'<button class="sec" id="none">Eingelöst oder entfernen</button>':''}`,parents);
+ $('#ok').onclick=()=>{const text=$('#gt').value.trim(),need=Math.floor(num($('#gn').value));if(!text||!need)return alert('Bitte Belohnung und Sterne eintragen.');p.goal={text,need,from:p.stars};save();parents()};
+ if($('#none'))$('#none').onclick=()=>{p.goal=null;save();parents()};
 }
 function ownTexts(p){
  view('Texte für '+p.name,`<p class="mute">Lernwörter oder Übungstext aus der Schule. Alles bleibt auf diesem Gerät.</p>
