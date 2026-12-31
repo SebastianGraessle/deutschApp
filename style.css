@@ -27,3 +27,10 @@ input[type=checkbox]{width:auto;transform:scale(1.4);margin-right:10px}
 .fly{position:fixed;top:-50px;font-size:34px;pointer-events:none;animation:fly 2.3s ease-in forwards;z-index:4}
 @keyframes fly{to{transform:translateY(108vh) rotate(360deg)}}
 button.row.hero{background:#3b4cca;color:#fff}button.row.hero small{color:#fff}
+.who{font-size:22px}.who span{font-size:34px;vertical-align:middle}
+.scene{font-size:40px;line-height:1.3;margin:6px 0;overflow-wrap:anywhere}
+.shoe{width:1em;height:1em;vertical-align:-.12em}
+body[data-theme=pferd] .world{background:linear-gradient(var(--card) 55%,rgba(150,105,50,.22))}
+body[data-theme=fussball] .world{background:linear-gradient(var(--card) 55%,rgba(30,140,70,.25))}
+label.card select{margin-top:8px}
+.btn{display:inline-block}
