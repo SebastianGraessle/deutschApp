@@ -113,15 +113,32 @@ function credit(word){const e=S.box[word];if(!e||e.due>today())return;e.level++;
 const dueWords=()=>Object.entries(S.box).filter(([,e])=>e.due<=today()).map(([w,e])=>({w,...e}));
 
 /* ---------- Töne: im Gerät erzeugt, nur bei Erfolg ---------- */
-let audio=null;
+let audio=null,sessionTimer=null;
+/* iPad/iPhone: Ton beim Antippen freischalten, auch nach Unterbrechungen */
+function unlockAudio(){
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
+ try{
+  if(!audio||audio.state==='closed')audio=new AC();
+  if(audio.state!=='running'){const p=audio.resume();if(p&&p.catch)p.catch(()=>{});
+   const s=audio.createBufferSource();s.buffer=audio.createBuffer(1,1,22050);s.connect(audio.destination);s.start(0)}
+  return true;
+ }catch(e){return false}
+}
+for(const ev of['touchend','click','keydown'])document.addEventListener(ev,unlockAudio,{capture:true,passive:true});
+/* "playback" spielt auch im Stumm-Modus; danach zurück, damit die Aufnahme weiter geht */
+function playbackSession(){
+ if(!navigator.audioSession)return;
+ try{navigator.audioSession.type='playback';clearTimeout(sessionTimer);sessionTimer=setTimeout(()=>{navigator.audioSession.type='auto'},3000)}catch(e){}
+}
 function tone(freq,start,len,type='sine',vol=.18){
  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+start;
  o.type=type;o.frequency.setValueAtTime(freq,t);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+len);
  o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+len+.02);
 }
 function jingle(theme){
- const AC=window.AudioContext||window.webkitAudioContext;if(!AC||!S||!S.sound)return;
- try{audio=audio||new AC();audio.resume();
+ if(!S||!S.sound)return;
+ playbackSession();if(!unlockAudio())return;
+ try{
   if(theme==='pferd'){for(let i=0;i<4;i++){tone(190,i*.22,.07,'triangle',.4);tone(150,i*.22+.08,.07,'triangle',.3)}[659,784,1047].forEach((f,i)=>tone(f,.9+i*.12,.3))}
   else if(theme==='fussball'){tone(2300,0,.18,'square',.06);tone(2300,.26,.6,'square',.06);[523,659,784].forEach((f,i)=>tone(f,.95+i*.1,.35,'triangle'))}
   else [523,659,784,1047].forEach((f,i)=>tone(f,i*.12,.3));
@@ -339,7 +356,7 @@ function profiles(){
  S=null;document.body.dataset.theme='';
  if(!R.profiles.length)return editProfile(null,profiles);
  view('Wer lernt?',`${R.profiles.map(p=>`<button class="row who" data-p="${esc(p.id)}"><span>${ava(p.avatar)}</span> <b>${esc(p.name)}</b><br><small>Klasse ${p.klasse} · ${THEMES[p.theme].name}</small></button>`).join('')}
- <p><button class="sec" id="parents">🔒 Elternbereich</button></p><p class="mute">Version 2.4</p>`);
+ <p><button class="sec" id="parents">🔒 Elternbereich</button></p><p class="mute">Version 2.5</p>`);
  on('[data-p]',el=>{S=R.profiles.find(p=>p.id===el.dataset.p);document.body.dataset.theme=S.theme;home();checkBadges()});
  $('#parents').onclick=()=>gate(parents);
 }
@@ -350,10 +367,11 @@ function editProfile(p,back){
   <p class="mute">Die mitgelieferten Texte sind für Klasse 5.</p></div>
   <h2>Dein Bild</h2><div class="choices">${AVATARS.map(a=>`<button class="${a===avatar?'':'sec'}" data-a="${a}" style="font-size:30px">${ava(a)}</button>`).join('')}</div>
   <h2>Motto</h2><div class="choices">${Object.entries(THEMES).map(([k,t])=>`<button class="${k===theme?'':'sec'}" data-th="${k}">${t.icon} ${t.name}</button>`).join('')}</div>
-  <label class="card" style="display:block"><input type="checkbox" id="sound" ${sound?'checked':''}>Töne bei Erfolg</label>
+  <label class="card" style="display:block"><input type="checkbox" id="sound" ${sound?'checked':''}>Töne bei Erfolg</label><button class="sec" id="try">🔔 Ton testen</button>
   <p><button id="ok">Speichern</button></p>`,R.profiles.length?back:null);
   const again=()=>{sound=$('#sound').checked;draw($('#name').value,+$('#klasse').value)};
   on('[data-a]',el=>{avatar=el.dataset.a;again()});on('[data-th]',el=>{theme=el.dataset.th;again()});
+  $('#try').onclick=()=>{const before=S;S={sound:true};jingle(theme);S=before};
   $('#ok').onclick=()=>{const n=$('#name').value.trim();if(!n)return alert('Bitte einen Spitznamen eintragen.');
    Object.assign(d,{name:n,klasse:+$('#klasse').value,avatar,theme,sound:$('#sound').checked});if(!p)R.profiles.push(d);if(S===d)document.body.dataset.theme=theme;save();back()}};
  draw(d.name,d.klasse);
