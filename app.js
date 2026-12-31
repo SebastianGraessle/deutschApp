@@ -1,7 +1,10 @@
 'use strict';
 /* ---------- Zustand und Profile ---------- */
 const KEY='deutsch-state-v1', OLDKEY='diktat-state-v1', $=s=>document.querySelector(s), app=$('#app');
-const AVATARS=['🦊','🐼','🦉','🐬','🦁','🐸'];
+const AVATARS=['🐴','kicker','🦊','🐼','🦉','🐬','🦁','🐸'];
+/* Fußballer als eigene Zeichnung, dafür gibt es kein passendes Emoji */
+const KICKER='<svg class="kicker" viewBox="0 0 48 48" role="img" aria-label="Fußballer"><circle cx="22" cy="8" r="6" fill="#c98a5e"/><path d="M15 16h14l5 9-5 2-3-5v10H18V22l-5 6-4-3z" fill="#d5362f"/><path d="M18 32h8v5h-8z" fill="#22336b"/><path d="M20 36l-5 10M25 36l8 6" stroke="#c98a5e" stroke-width="4.5" stroke-linecap="round" fill="none"/><circle cx="41" cy="41" r="6" fill="#fff" stroke="#222" stroke-width="1.5"/><path d="M41 38l3 2-1 3h-4l-1-3z" fill="#222"/></svg>';
+const ava=a=>a==='kicker'?KICKER:a;
 const SHOE='<svg class="shoe" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21C3 15 3 3 12 3s9 12 5 18" fill="none" stroke="currentColor" stroke-width="4"/></svg>';
 const THEMES={
  pferd:{name:'Pferdehof',icon:'🐴',fly:['🐴','🥕','🌾','🎀'],round:'Dein Pferd ist gefüttert und gepflegt.',one:'Hufeisen',many:'Hufeisen',mark:SHOE,world:'Dein Pferdehof',base:'🐴',parts:['🌾','🪣','🐴','🌳','🏇','🐴','🏡','🐴']},
@@ -43,7 +46,7 @@ function load(){
 }
 let R=load(),S=null;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(R))}catch(e){alert('Speichern nicht möglich. Ist der private Modus aktiv?')}header()}
-function header(){$('#stars').textContent=S?S.avatar+' ⭐ '+S.stars:''}
+function header(){$('#stars').innerHTML=S?ava(S.avatar)+' ⭐ '+num(S.stars):''}
 
 /* ---------- Hilfen ---------- */
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -262,8 +265,8 @@ function control(t,list,marks,back,ok,run){
 function profiles(){
  S=null;document.body.dataset.theme='';
  if(!R.profiles.length)return editProfile(null,profiles);
- view('Wer lernt?',`${R.profiles.map(p=>`<button class="row who" data-p="${esc(p.id)}"><span>${p.avatar}</span> <b>${esc(p.name)}</b><br><small>Klasse ${p.klasse} · ${THEMES[p.theme].name}</small></button>`).join('')}
- <p><button class="sec" id="parents">🔒 Elternbereich</button></p><p class="mute">Version 2.1</p>`);
+ view('Wer lernt?',`${R.profiles.map(p=>`<button class="row who" data-p="${esc(p.id)}"><span>${ava(p.avatar)}</span> <b>${esc(p.name)}</b><br><small>Klasse ${p.klasse} · ${THEMES[p.theme].name}</small></button>`).join('')}
+ <p><button class="sec" id="parents">🔒 Elternbereich</button></p><p class="mute">Version 2.2</p>`);
  on('[data-p]',el=>{S=R.profiles.find(p=>p.id===el.dataset.p);document.body.dataset.theme=S.theme;home();checkBadges()});
  $('#parents').onclick=()=>gate(parents);
 }
@@ -272,7 +275,7 @@ function editProfile(p,back){
  const draw=(name,klasse)=>{view(p?'Profil ändern':'Neues Profil',`<div class="card"><label>Spitzname<input id="name" maxlength="20" value="${esc(name)}"></label>
   <label>Klasse<select id="klasse">${[5,6].map(k=>`<option ${k===klasse?'selected':''}>${k}</option>`).join('')}</select></label>
   <p class="mute">Die mitgelieferten Texte sind für Klasse 5.</p></div>
-  <h2>Tierbild</h2><div class="choices">${AVATARS.map(a=>`<button class="${a===avatar?'':'sec'}" data-a="${a}">${a}</button>`).join('')}</div>
+  <h2>Dein Bild</h2><div class="choices">${AVATARS.map(a=>`<button class="${a===avatar?'':'sec'}" data-a="${a}" style="font-size:30px">${ava(a)}</button>`).join('')}</div>
   <h2>Motto</h2><div class="choices">${Object.entries(THEMES).map(([k,t])=>`<button class="${k===theme?'':'sec'}" data-th="${k}">${t.icon} ${t.name}</button>`).join('')}</div>
   <p><button id="ok">Speichern</button></p>`,R.profiles.length?back:null);
   const again=()=>draw($('#name').value,+$('#klasse').value);
@@ -314,7 +317,7 @@ function gate(then){
 function parents(){
  S=null;document.body.dataset.theme='';
  view('Elternbereich',`${R.profiles.map((p,i)=>{const top=Object.entries(p.errors).sort((a,b)=>num(b[1])-num(a[1]))[0];
-  return `<div class="card"><b>${p.avatar} ${esc(p.name)}</b><p class="mute">Diese Woche ${weekDays(p)} von ${GOAL} Tagen · ${Object.keys(p.box).length} Wörter im Fehlerkasten · ${p.learned} gelernt${top&&CATS[top[0]]?' · häufigste Fehler: '+CATS[top[0]][0]:''}</p>
+  return `<div class="card"><b>${ava(p.avatar)} ${esc(p.name)}</b><p class="mute">Diese Woche ${weekDays(p)} von ${GOAL} Tagen · ${Object.keys(p.box).length} Wörter im Fehlerkasten · ${p.learned} gelernt${top&&CATS[top[0]]?' · häufigste Fehler: '+CATS[top[0]][0]:''}</p>
   <label>Termin des Diktats<input type="date" data-date="${i}" value="${esc(p.examDate)}"></label>
   <label>Kommas beim Diktieren<select data-commas="${i}">${[['auto','automatisch (letzte 7 Tage ohne)'],['on','immer ansagen'],['off','nie ansagen']].map(([v,l])=>`<option value="${v}" ${p.commas===v?'selected':''}>${l}</option>`).join('')}</select></label>
   <button class="sec" data-text="${i}">Texte</button><button class="sec" data-edit="${i}">Profil ändern</button><button class="sec" data-del="${i}">Löschen</button></div>`}).join('')}

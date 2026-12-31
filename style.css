@@ -34,3 +34,4 @@ body[data-theme=pferd] .world{background:linear-gradient(var(--card) 55%,rgba(15
 body[data-theme=fussball] .world{background:linear-gradient(var(--card) 55%,rgba(30,140,70,.25))}
 label.card select{margin-top:8px}
 .btn{display:inline-block}
+.kicker{width:1.25em;height:1.25em;vertical-align:-.25em}
