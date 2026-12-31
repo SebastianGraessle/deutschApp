@@ -10,7 +10,7 @@ const THEMES={
  pferd:{name:'Pferdehof',icon:'🐴',fly:['🐴','🥕','🌾','🎀'],round:'Dein Pferd ist gefüttert und gepflegt.',one:'Hufeisen',many:'Hufeisen',mark:SHOE,world:'Dein Pferdehof',base:'🐴',parts:['🌾','🪣','🐴','🌳','🏇','🐴','🏡','🐴']},
  fussball:{name:'Fußball',icon:'⚽',fly:['⚽','⚽','🥅','🏆'],round:'Training geschafft.',one:'Tor',many:'Tore',mark:'⚽',world:'Dein Stadion',base:'⚽',parts:['🥅','🚩','🪑','💡','📣','🚌','🏟️','🏆']},
  konfetti:{name:'Konfetti',icon:'🎉',fly:['🎉','⭐','✨','🎈'],round:'Runde geschafft.',one:'Treffer',many:'Treffer',mark:'✨',world:'Deine Sammlung',base:'🎈',parts:['⭐','🎁','🎨','🧩','🚀','🌈','🔭','👑']}};
-const fresh=o=>Object.assign({id:'p'+Date.now()+Math.floor(Math.random()*1e4),name:'',avatar:AVATARS[0],klasse:5,theme:'konfetti',examDate:'',commas:'auto',days:[],stars:0,box:{},custom:[],errors:{},practised:{},badges:[],fixed:0,learned:0,weeks:[],games:0,perfect:0,plan:null,sound:true,goal:null},o);
+const fresh=o=>Object.assign({id:'p'+Date.now()+Math.floor(Math.random()*1e4),name:'',avatar:AVATARS[0],klasse:5,theme:'konfetti',examDate:'',commas:'auto',days:[],stars:0,box:{},custom:[],errors:{},practised:{},badges:[],fixed:0,learned:0,weeks:[],games:0,perfect:0,plan:null,sound:true,goal:null,starred:null,records:{},waiting:[]},o);
 const num=x=>Math.max(0,Number(x)||0);
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
 const arr=x=>Array.isArray(x)?x:[];
@@ -33,6 +33,9 @@ function clean(p){
  q.box=Object.fromEntries(Object.entries(obj(q.box)).map(([w,e])=>{e=obj(e);const level=Math.min(2,num('level'in e?e.level:arr(e.days).length));
   return[w,{textId:String(e.textId||''),sentence:String(e.sentence||''),tip:String(e.tip||''),level,due:e.due||today()}]}));
  q.sound=q.sound!==false;
+ q.starred=q.starred&&Array.isArray(q.starred.keys)?{date:String(q.starred.date),keys:q.starred.keys.map(String)}:null;
+ q.records=Object.fromEntries(Object.entries(obj(q.records)).map(([k,v])=>[k,num(v)]));
+ q.waiting=arr(q.waiting).map(String).slice(0,20);
  const g=obj(q.goal);q.goal=g.text&&num(g.need)?{text:String(g.text).slice(0,80),need:num(g.need),from:num(g.from)}:null;
  q.plan=null;return q;
 }
@@ -156,16 +159,36 @@ function reward(n){
 }
 function celebrate(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const set=THEMES[S.theme].fly;
  for(let i=0;i<24;i++){const d=document.createElement('span');d.className='fly';d.textContent=set[i%set.length];d.style.left=Math.random()*95+'vw';d.style.animationDelay=Math.random()*.6+'s';document.body.appendChild(d);setTimeout(()=>d.remove(),3100)}}
-/* Jede Runde endet hier: erst berichtigen, dann gibt es den Stern */
-function finish({right,total,wrong=[],back,ok,fixed}){
+/* Jede Runde endet hier: erst berichtigen, dann gibt es den Stern. Je Übung höchstens ein Stern am Tag. */
+function claim(key){
+ if(!S.starred||S.starred.date!==today())S.starred={date:today(),keys:[]};
+ if(S.starred.keys.includes(key))return false;S.starred.keys.push(key);return true;
+}
+function finish({right,total,wrong=[],back,ok,fixed,key,pending}){
  const finishNow=n=>{
-  if(!wrong.length&&!fixed&&right===total)S.perfect++;
-  reward(1);if(ok)ok();celebrate();jingle(S.theme);const th=THEMES[S.theme];
-  view('Geschafft',`<div class="card big">⭐ ${right} von ${total}</div><p>${esc(th.round)}</p>
-  ${n?`<p>${th.mark} <b>${n} ${n>1?th.many:th.one}</b> für das Berichtigen.</p>`:''}<button id="ok">Weiter</button>`,back);$('#ok').onclick=back};
+  const star=claim(key),wait=star&&pending;
+  if(!pending&&!wrong.length&&!fixed&&right===total)S.perfect++;
+  if(wait)S.waiting.push(today()+' · '+labelFor(key));
+  /* Rekord: Vergleich mit dem letzten Mal bei derselben Übung */
+  let record='';
+  if(!pending&&key!=='box'&&!key.startsWith('teach:')){const last=S.records[key],miss=total-right;
+   if(last!==undefined)record=miss<last?`🚀 Besser als beim letzten Mal: ${last} Fehler, jetzt ${miss}.`:miss===0?'Wieder ohne Fehler!':`Beim letzten Mal ${last} Fehler, jetzt ${miss}.`;
+   S.records[key]=miss}
+  reward(star&&!pending?1:0);if(ok)ok();celebrate();jingle(S.theme);const th=THEMES[S.theme];
+  view('Geschafft',`<div class="card big">${key.startsWith('teach:')?'👩‍🏫':'⭐ '+right+' von '+total}</div><p>${esc(th.round)}</p>
+  ${record?`<p><b>${record}</b></p>`:''}${n?`<p>${th.mark} <b>${n} ${n>1?th.many:th.one}</b> für das Berichtigen.</p>`:''}
+  <p class="mute">${wait?'Dein Stern wartet, bis ein Erwachsener dein Heft gesehen hat.':star?'+1 Stern':'Für diese Übung gab es heute schon einen Stern. Probier eine andere!'}</p><button id="ok">Weiter</button>`,back);$('#ok').onclick=back};
  if(!wrong.length)return finishNow(fixed||0);
- view('Berichtigen',`<div class="card big">${right} von ${total}</div><p>Jetzt holst du dir die Fehler zurück. Erst danach gibt es den Stern.</p><button id="go">Berichtigen</button>`,back);
+ view('Berichtigen',`<div class="card big">${right} von ${total}</div><p>Jetzt holst du dir die Fehler zurück.</p><button id="go">Berichtigen</button>`,back);
  $('#go').onclick=()=>fix(wrong,back,finishNow);
+}
+function labelFor(key){const[type,id]=key.split(':'),t=texts().find(x=>x.id===id);
+ return({paper:'Diktat auf Papier',run:'Laufdiktat',teach:'Eltern-Diktat'})[type]+(t?': '+t.title:'')}
+/* Bestätigung durch Erwachsene, mit PIN, falls eine gesetzt ist */
+function confirmAdult(yes,back){
+ if(!R.pin)return yes();
+ view('Erwachsene bestätigen',`<form><label>Eltern-PIN<input id="pin" type="password" inputmode="numeric" autocomplete="off"></label><button>Bestätigen</button></form>`,back);
+ app.querySelector('form').onsubmit=e=>{e.preventDefault();$('#pin').value===R.pin?yes():alert('Die PIN stimmt nicht.')};
 }
 const STRATS=['Verlängern','Ableiten','In Silben sprechen','Ersatzprobe (das/dass)','Artikelprobe (groß?)','Merkwort','Zeichenregel'];
 function fix(list,back,then){
@@ -197,7 +220,7 @@ function quiz(title,list,back,ok,recall){
   app.querySelector('form').onsubmit=e=>{e.preventDefault();const v=$('#in').value.trim().normalize('NFC');if(!v)return;
    const good=v===x.w;if(good){right++;credit(x.w)}else{addError(x.w,x.textId,x.sentence,x.tip);note(x.w,v);wrong.push(x)}save();
    view(title,`<div class="card big ${good?'ok':'bad'}">${good?'Richtig! ✔':esc(x.w)}</div>${good?'':`<p>Du hast geschrieben: <b>${esc(v)}</b></p><p>${esc(x.tip||'')}</p>`}<button id="next">Weiter</button>`,back);
-   $('#next').onclick=()=>{++i<list.length?show():finish({right,total:list.length,wrong,back,ok})};$('#next').focus()}};
+   $('#next').onclick=()=>{++i<list.length?show():finish({right,total:list.length,wrong,back,ok,key:recall?'box':'words:'+list[0].textId})};$('#next').focus()}};
  show();
 }
 function boxView(){
@@ -217,13 +240,14 @@ function detail(id){
  <button class="row" data-m="run">4 · 🏃 <b>Laufdiktat</b><br><small>merken, dann auf Papier schreiben</small></button>
  <button class="row" data-m="paper">5 · 📝 <b>Diktat auf Papier</b></button>
  <button class="row" data-m="type">⌨️ <b>Diktat tippen</b></button>
+ <button class="row" data-m="teach">👩‍🏫 <b>Eltern-Diktat</b><br><small>Du diktierst und korrigierst</small></button>
  <button class="row" data-m="rec">🎙️ <b>Selbst einsprechen</b></button>`,home);
  const back=()=>detail(id);
  on('[data-m]',el=>activity(el.dataset.m,t,back));
 }
 function activity(type,t,back,ok){
  ({read:()=>read(t,back),words:()=>quiz(t.title,wordList(t),back,ok),cloze:()=>cloze(t,back,ok),run:()=>runDictation(t,back,ok),
-  paper:()=>paper(t,back,ok),type:()=>typing(t,back,ok),rec:()=>recordView(t,back)})[type]();
+  paper:()=>paper(t,back,ok),type:()=>typing(t,back,ok),rec:()=>recordView(t,back),teach:()=>teach(t,back)})[type]();
 }
 function read(t,back){
  view('Lesen',`<div class="card">${esc(t.text)}</div><button id="say">🔊 Vorlesen</button>
@@ -243,7 +267,7 @@ function cloze(t,back,ok){
   player.pause();speechSynthesisStop();let right=0;const wrong=[];
   fields.forEach(el=>{const x=sol[el.dataset.g],v=el.value.trim().normalize('NFC'),good=v===x.w;el.style.borderColor=good?'var(--ok)':'var(--bad)';el.disabled=true;
    if(good){right++;credit(x.w)}else{addError(x.w,t.id,x.s,t.words[x.w]);if(v)note(x.w,v);wrong.push({w:x.w,tip:t.words[x.w]})}});
-  practise(t);save();$('#check').textContent='Weiter';$('#check').onclick=()=>finish({right,total:sol.length,wrong,back,ok})};
+  practise(t);save();$('#check').textContent='Weiter';$('#check').onclick=()=>finish({right,total:sol.length,wrong,back,ok,key:'cloze:'+t.id})};
 }
 function typing(t,back,ok){
  const list=sentences(t.text);let i=0,clean=0;const wrong=new Map();
@@ -255,8 +279,19 @@ function typing(t,back,ok){
    r.a.forEach((w,k)=>{if(!isWord(w))return;if(!r.hit[k]){addError(w,t.id,list[i],t.words[w]);wrong.set(w,{w,tip:t.words[w]||''})}else if(r.ok)credit(w)});
    if(r.ok)clean++;else analyse(r);save();
    view('Diktat tippen',`${r.ok?'<div class="card big ok">Fehlerfrei! ✔</div>':`<h2>So ist es richtig</h2><div class="card">${join(r.a,r.hit.map(h=>!h))}</div><h2>Das hast du geschrieben</h2><div class="card">${join(r.b,r.used.map(u=>!u))}</div>`}<button id="next">Weiter</button>`,back);
-   $('#next').onclick=()=>{++i<list.length?step():(practise(t),finish({right:clean,total:list.length,wrong:[...wrong.values()],back,ok}))}}};
+   $('#next').onclick=()=>{++i<list.length?step():(practise(t),finish({right:clean,total:list.length,wrong:[...wrong.values()],back,ok,key:'type:'+t.id}))}}};
  step();
+}
+/* Rollentausch: das Kind diktiert, ein Erwachsener schreibt, das Kind korrigiert und erklärt */
+function teach(t,back){
+ const list=sentences(t.text);let i=0;
+ const intro=()=>{view('Eltern-Diktat',`<div class="card"><p>Heute bist <b>du</b> die Lehrkraft. Hol dir einen Erwachsenen mit Stift und Papier.</p><p>Er darf nicht auf den Bildschirm schauen und darf heimlich Fehler einbauen.</p></div><button id="go">Los</button>`,back);$('#go').onclick=step};
+ const step=()=>{view('Eltern-Diktat',`<p class="mute">Satz ${i+1} von ${list.length}: Lies laut und deutlich vor.</p><div class="card" style="font-size:24px">${esc(list[i])}</div><button id="next">${i<list.length-1?'Nächster Satz':'Fertig, ich korrigiere'}</button>`,back);$('#next').onclick=()=>{++i<list.length?step():mark()}};
+ const mark=()=>{view('Du korrigierst',`<p>Vergleiche das Blatt mit dem Text. Streiche Fehler an und <b>erkläre jeden</b>.</p><div class="card">${esc(t.text)}</div>
+  ${Object.entries(t.words).map(([w,tip])=>`<details class="card"><summary>${esc(w)}</summary><small>${esc(tip)}</small></details>`).join('')}<button id="ok">Alles erklärt</button><button class="sec" id="later">Niemand kann bestätigen</button>`,back);
+  $('#ok').onclick=()=>confirmAdult(()=>end(false),mark);$('#later').onclick=()=>end(true)};
+ const end=pending=>finish({right:1,total:1,back,key:'teach:'+t.id,pending});
+ intro();
 }
 /* antippbare Wörter und Satzzeichen; marks merkt sich "Satz:Position" */
 const tapLine=(s,n,marks)=>tokens(s).map((w,i)=>`<span class="tok${marks.has(n+':'+i)?' mark':''}" role="button" tabindex="0" data-k="${n}:${i}">${esc(w)}</span>`).join(' ');
@@ -265,22 +300,22 @@ function paper(t,back,ok){
  const list=sentences(t.text);let i=0;
  const step=()=>{view('Diktat auf Papier',`<p>Nimm Heft und Füller. Satz <b>${i+1} von ${list.length}</b>.</p><button id="say">🔊 Satz hören</button><br>
   <button class="sec" id="prev">‹ Zurück</button><button id="next">${i<list.length-1?'Nächster Satz ›':'Fertig, kontrollieren'}</button>`,back);
-  $('#say').onclick=()=>dictate(list[i]);$('#prev').onclick=()=>{if(i){i--;step()}};$('#next').onclick=()=>{if(i<list.length-1){i++;step();dictate(list[i])}else control(t,list,new Set(),back,ok)}};
+  $('#say').onclick=()=>dictate(list[i]);$('#prev').onclick=()=>{if(i){i--;step()}};$('#next').onclick=()=>{if(i<list.length-1){i++;step();dictate(list[i])}else control(t,list,new Set(),back,ok,'paper')}};
  step();
 }
 function runDictation(t,back,ok){
  const list=sentences(t.text),marks=new Set();let i=0;
  const look=()=>{view('Laufdiktat',`<p class="mute">Satz ${i+1} von ${list.length}: Lies und merke dir, wie die Wörter aussehen.</p><div class="card" style="font-size:24px">${esc(list[i])}</div><button id="go">Gemerkt, ausblenden</button>`,back);$('#go').onclick=write};
  const write=()=>{view('Laufdiktat',`<p>Schreibe den Satz jetzt auswendig auf Papier.</p><button id="go">Fertig, nachsehen</button><button class="sec" id="again">Noch mal ansehen</button>`,back);$('#go').onclick=check;$('#again').onclick=look};
- const check=()=>{view('Laufdiktat',`<p>Vergleiche. Tippe an, was bei dir anders ist.</p><div class="card">${tapLine(list[i],i,marks)}</div><button id="go">Weiter</button>`,back);tappable(marks);$('#go').onclick=()=>{++i<list.length?look():control(t,list,marks,back,ok,true)}};
+ const check=()=>{view('Laufdiktat',`<p>Vergleiche. Tippe an, was bei dir anders ist.</p><div class="card">${tapLine(list[i],i,marks)}</div><button id="go">Weiter</button>`,back);tappable(marks);$('#go').onclick=()=>{++i<list.length?look():control(t,list,marks,back,ok,'run')}};
  look();
 }
 /* Kontrolle in zwei Durchgängen, danach schaut ein Erwachsener drüber */
-function control(t,list,marks,back,ok,run){
+function control(t,list,marks,back,ok,type){
  const screen=(title,help,buttons)=>{view(title,`<p>${help}</p><div class="card">${list.map((s,n)=>tapLine(s,n,marks)).join(' ')}</div>${buttons}`,back);tappable(marks)};
  const first=()=>{screen('Kontrolle 1 von 2','Achte <b>nur auf groß und klein</b>. Tippe jeden Fehler an.','<button id="go">Weiter</button>');$('#go').onclick=second};
  const second=()=>{screen('Kontrolle 2 von 2','Jetzt <b>Buchstabe für Buchstabe</b> und die <b>Satzzeichen</b>. Fehlt ein Zeichen, tippe das Zeichen an.','<button id="go">Fertig</button>');$('#go').onclick=adult};
- const adult=()=>{screen('Erwachsene prüfen','Gib Heft und Gerät einem Erwachsenen. Er tippt an, was noch übersehen wurde.','<button id="yes">Geprüft</button><button class="sec" id="no">Gerade niemand da</button>');$('#yes').onclick=()=>kinds(true);$('#no').onclick=()=>kinds(false)};
+ const adult=()=>{screen('Erwachsene prüfen','Gib Heft und Gerät einem Erwachsenen. Er tippt an, was noch übersehen wurde.','<button id="yes">Geprüft</button><button class="sec" id="no">Gerade niemand da</button><p class="mute">Ohne Prüfung wartet der Stern.</p>');$('#yes').onclick=()=>confirmAdult(()=>kinds(true),adult);$('#no').onclick=()=>kinds(false)};
  const kinds=checked=>{
   const found=[...marks].map(k=>{const[n,i]=k.split(':').map(Number);return{w:tokens(list[n])[i],n}});
   const words=[...new Map(found.filter(x=>isWord(x.w)).map(x=>[x.w,x])).values()],signs=found.length-found.filter(x=>isWord(x.w)).length;
@@ -292,7 +327,7 @@ function control(t,list,marks,back,ok,run){
    if(checked){const bad=new Set(words.map(x=>x.w));list.forEach(s=>tokens(s).forEach(w=>{if(!bad.has(w))credit(w)}))}
    practise(t);save();
    const all=list.reduce((n,s)=>n+tokens(s).filter(isWord).length,0);
-   finish({right:all-words.length,total:all,wrong:words.map(x=>({w:x.w,tip:t.words[x.w]||''})),back,ok})};
+   finish({right:all-words.length,total:all,wrong:words.map(x=>({w:x.w,tip:t.words[x.w]||''})),back,ok,key:type+':'+t.id,pending:!checked})};
   if(!words.length){view('Kontrolle',`<p>${signs?signs+' Satzzeichen waren falsch. Schau sie dir im Heft an und ergänze sie.':'Kein Fehler markiert.'}</p><button id="go">Weiter</button>`,back);$('#go').onclick=done;return}
   view('Was war falsch?',`<p class="mute">So merkt sich die App, woran du noch üben kannst.</p>${words.map((x,i)=>`<label class="card" style="display:block"><b>${esc(x.w)}</b><select data-i="${i}"><option value="">Bitte wählen</option>${Object.entries(CATS).filter(([c])=>c!=='punct').map(([c,v])=>`<option value="${c}">${v[0]}</option>`).join('')}</select></label>`).join('')}<button id="go">Weiter</button>`,back);
   $('#go').onclick=done};
@@ -304,7 +339,7 @@ function profiles(){
  S=null;document.body.dataset.theme='';
  if(!R.profiles.length)return editProfile(null,profiles);
  view('Wer lernt?',`${R.profiles.map(p=>`<button class="row who" data-p="${esc(p.id)}"><span>${ava(p.avatar)}</span> <b>${esc(p.name)}</b><br><small>Klasse ${p.klasse} · ${THEMES[p.theme].name}</small></button>`).join('')}
- <p><button class="sec" id="parents">🔒 Elternbereich</button></p><p class="mute">Version 2.3</p>`);
+ <p><button class="sec" id="parents">🔒 Elternbereich</button></p><p class="mute">Version 2.4</p>`);
  on('[data-p]',el=>{S=R.profiles.find(p=>p.id===el.dataset.p);document.body.dataset.theme=S.theme;home();checkBadges()});
  $('#parents').onclick=()=>gate(parents);
 }
@@ -359,18 +394,21 @@ function parents(){
  S=null;document.body.dataset.theme='';
  view('Elternbereich',`${R.profiles.map((p,i)=>{const top=Object.entries(p.errors).sort((a,b)=>num(b[1])-num(a[1]))[0];
   return `<div class="card"><b>${ava(p.avatar)} ${esc(p.name)}</b><p class="mute">Diese Woche ${weekDays(p)} von ${GOAL} Tagen · ${Object.keys(p.box).length} Wörter im Fehlerkasten · ${p.learned} gelernt${top&&CATS[top[0]]?' · häufigste Fehler: '+CATS[top[0]][0]:''}</p>
+  ${p.waiting.length?`<div class="card goal"><b>${p.waiting.length} ${p.waiting.length>1?'Sterne warten':'Stern wartet'}</b><p class="mute">${p.waiting.map(esc).join('<br>')}<br>Bitte vorher das Heft ansehen.</p><button data-give="${i}">Gesehen, Sterne geben</button><button class="sec" data-drop="${i}">Verwerfen</button></div>`:''}
   <label>Termin des Diktats<input type="date" data-date="${i}" value="${esc(p.examDate)}"></label>
   <label>Kommas beim Diktieren<select data-commas="${i}">${[['auto','automatisch (letzte 7 Tage ohne)'],['on','immer ansagen'],['off','nie ansagen']].map(([v,l])=>`<option value="${v}" ${p.commas===v?'selected':''}>${l}</option>`).join('')}</select></label>
   ${p.goal?`<p>🎁 ${esc(p.goal.text)}: ${goalLeft(p)?'noch '+goalLeft(p)+' Sterne':'<b>erreicht!</b>'}</p>`:''}
   <button class="sec" data-goal="${i}">${p.goal?'Belohnung ändern':'🎁 Belohnung festlegen'}</button><button class="sec" data-text="${i}">Texte</button><button class="sec" data-edit="${i}">Profil ändern</button><button class="sec" data-del="${i}">Löschen</button></div>`}).join('')}
  <button id="new">+ Kind hinzufügen</button>
  <h2>Vorlesen</h2><div class="card"><label>Stimme<select id="voice"></select></label><label>Sprechtempo<input type="range" id="rate" min="0.5" max="1.1" step="0.1" value="${R.rate}"></label><button class="sec" id="test">🔊 Probe</button><p class="mute">Selbst eingesprochene Sätze klingen am besten. Sie werden so abgespielt, wie ihr sie aufgenommen habt.</p></div>
- <h2>PIN</h2><div class="card"><p class="mute">${R.pin?'Eine PIN ist gesetzt.':'Keine PIN gesetzt.'} Sie hält nur Neugierige ab und ist kein echter Datenschutz.</p><button class="sec" id="pinset">PIN ${R.pin?'ändern oder entfernen':'festlegen'}</button></div>
+ <h2>PIN</h2><div class="card"><p class="mute">${R.pin?'Eine PIN ist gesetzt.':'Keine PIN gesetzt. Mit PIN kann nur ein Erwachsener Papierdiktate bestätigen.'} Sie hält nur Neugierige ab und ist kein echter Datenschutz.</p><button class="sec" id="pinset">PIN ${R.pin?'ändern oder entfernen':'festlegen'}</button></div>
  <h2>App installieren</h2><div class="card"><p><b>iPad / iPhone:</b> in Safari öffnen, Teilen-Symbol, „Zum Home-Bildschirm“.</p><p><b>Android:</b> in Chrome öffnen, Menü ⋮, „App installieren“.</p><p class="mute">Erst installieren, dann üben. Auto-Korrektur und Wortvorschläge der Tastatur ausschalten.</p></div>
  <h2>Sicherung</h2><p class="mute">Enthält alle Profile, aber keine Tonaufnahmen.</p><button class="sec" id="exp">Sicherung speichern</button><label class="btn">Sicherung laden<input type="file" id="imp" accept=".json,application/json" hidden></label>`,profiles);
  const P=el=>R.profiles[el];
  app.querySelectorAll('[data-date]').forEach(e=>e.onchange=()=>{const p=P(e.dataset.date);p.examDate=e.value;p.plan=null;save()});
  app.querySelectorAll('[data-commas]').forEach(e=>e.onchange=()=>{P(e.dataset.commas).commas=e.value;save()});
+ on('[data-give]',el=>{const p=P(el.dataset.give);p.stars+=p.waiting.length;p.waiting=[];save();parents()});
+ on('[data-drop]',el=>{P(el.dataset.drop).waiting=[];save();parents()});
  on('[data-goal]',el=>goalView(P(el.dataset.goal)));
  on('[data-edit]',el=>editProfile(P(el.dataset.edit),parents));
  on('[data-text]',el=>ownTexts(P(el.dataset.text)));
