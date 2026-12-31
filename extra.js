@@ -129,5 +129,5 @@ function checkBadges(){const neu=BADGES.filter(b=>!S.badges.includes(b[0])&&b[4]
 function rewards(){view('Abzeichen',BADGES.map(b=>`<div class="card" style="${S.badges.includes(b[0])?'':'opacity:.45'}">${S.badges.includes(b[0])?b[1]:'🔒'} <b>${b[2]}</b><br><small>${b[3]}</small></div>`).join(''),home)}
 
 save();profiles();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();

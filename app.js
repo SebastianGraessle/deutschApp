@@ -263,7 +263,7 @@ function profiles(){
  S=null;document.body.dataset.theme='';
  if(!R.profiles.length)return editProfile(null,profiles);
  view('Wer lernt?',`${R.profiles.map(p=>`<button class="row who" data-p="${esc(p.id)}"><span>${p.avatar}</span> <b>${esc(p.name)}</b><br><small>Klasse ${p.klasse} · ${THEMES[p.theme].name}</small></button>`).join('')}
- <p><button class="sec" id="parents">🔒 Elternbereich</button></p>`);
+ <p><button class="sec" id="parents">🔒 Elternbereich</button></p><p class="mute">Version 2.1</p>`);
  on('[data-p]',el=>{S=R.profiles.find(p=>p.id===el.dataset.p);document.body.dataset.theme=S.theme;home();checkBadges()});
  $('#parents').onclick=()=>gate(parents);
 }
